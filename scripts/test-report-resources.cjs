@@ -37,3 +37,34 @@ test('concurrent reports expose only capacities and preserve workspace freshness
     cwd: workspace, env: { ...process.env, GITHUB_STEP_SUMMARY: root },
   }), (error) => error.stdout === '' && error.stderr === 'Unable to report runner resource capacities.\n');
 });
+
+test('Cargo reuses a restored compiler artifact during repeated resource reports', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'runner-cargo-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(root, 'Cargo.toml'),
+    '[package]\nname="report_fixture"\nversion="0.1.0"\nedition="2021"\n[lib]\npath="lib.rs"\n');
+  fs.writeFileSync(path.join(root, 'lib.rs'), 'pub const VALUE: u8 = 1;\n');
+  const target = path.join(root, 'target');
+  const opts = { cwd: root, env: {
+    ...process.env, CARGO_TARGET_DIR: target, RUSTC_WRAPPER: '', RUSTC_WORKSPACE_WRAPPER: '',
+  } };
+  async function checkFresh(expected) {
+    const { stdout } = await execFile('cargo', ['build', '--offline', '--message-format=json'], opts);
+    const artifacts = stdout.trim().split('\n').map(line => JSON.parse(line))
+      .filter(msg => msg.reason === 'compiler-artifact' && msg.target.name === 'report_fixture');
+    assert.equal(artifacts.length, 1);
+    assert.equal(artifacts[0].fresh, expected);
+  }
+  await checkFresh(false);
+  const archive = path.join(root, 'warm.tar');
+  await execFile('tar', ['--format=pax', '-cf', archive, 'target'], opts);
+  fs.rmSync(target, { recursive: true });
+  await execFile('tar', ['-xf', archive], opts);
+  await checkFresh(true);
+  async function report(i) {
+    await execFile(process.execPath, [reporter], { ...opts,
+      env: { ...opts.env, GITHUB_STEP_SUMMARY: path.join(root, 'summary-' + i) } });
+  }
+  await Promise.all([report(0), report(1), checkFresh(true)]);
+  await checkFresh(true);
+});

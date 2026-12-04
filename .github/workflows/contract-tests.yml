@@ -56,6 +56,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
         with:
           toolchain: stable
+      - run: node --test scripts/test-report-resources.cjs
       - run: ./scripts/test-sccache-unreachable.sh
       - run: node scripts/test-s3-artifact-failure.cjs
 
