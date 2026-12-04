@@ -5,7 +5,7 @@ Reusable Rust CI building blocks.
 The v1 contract exports two composite actions and four reusable workflows:
 
 - `actions/setup-rust` installs Rust, optional Linux build dependencies, and Cargo caches.
-- `actions/report-resources` records CPU, memory, storage, and compiler-cache statistics without exposing runner identity.
+- `actions/report-resources` records CPU count and memory and storage capacities without exposing runner identity.
 - `rust-quality.yml` runs formatting, Clippy, and tests.
 - `cargo-flux-quality.yml` runs a caller-selected list of Cargo Flux tasks.
 - `rust-native-build.yml` builds one package for native Linux, macOS, and Windows targets.
