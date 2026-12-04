@@ -53,4 +53,5 @@ if "$resolver" ftp://cache.example.invalid >/dev/null 2>&1; then
   exit 1
 fi
 
+node --test scripts/test-report-resources.cjs
 bash scripts/test-compiler-cache-auth.sh
