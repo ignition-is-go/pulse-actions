@@ -55,3 +55,12 @@ for native Flux snapshots on its existing Linux runner surface. This requires
 `[cache.s3]` in `flux.toml`. Existing `github` and `s3` selections retain their
 transfer providers. Native upload failures preserve local outputs. Native Flux
 snapshot support on Windows is not part of this workflow's contract.
+
+### Check reusable workflow pins before a release
+
+Run this optional check from a Pulse Actions checkout with Python 3, PyYAML, and an authenticated GitHub CLI. Pass the caller's workflow files. The check reads job-level remote workflow references and verifies each full commit SHA against the called repository's default branch. For a compatibility release outside that history, supply its retained tag explicitly. The tag must resolve to the pinned commit.
+
+```sh
+python3 scripts/check_workflow_releases.py /path/to/caller/.github/workflows/*.yml \
+  --retained-tag example/tools=compat-release
+```
