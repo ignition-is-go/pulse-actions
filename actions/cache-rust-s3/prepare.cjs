@@ -1,6 +1,6 @@
 const { createHash, randomUUID } = require('node:crypto');
 const { execFileSync } = require('node:child_process');
-const { appendFileSync } = require('node:fs');
+const { appendFileSync, writeSync } = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 
@@ -104,6 +104,9 @@ function prepare(env, run = (program, args, cwd) =>
 if (require.main === module) {
   try {
     const values = prepare(process.env);
+    // The runner masks the configured URL, but child action inputs show its hostname.
+    const mask = values.endpoint.replaceAll('%', '%25').replaceAll('\r', '%0D').replaceAll('\n', '%0A');
+    writeSync(1, `::add-mask::${mask}\n`);
     for (const [name, value] of Object.entries(values)) {
       const delimiter = randomUUID();
       appendFileSync(process.env.GITHUB_OUTPUT, `${name}<<${delimiter}\n${value}\n${delimiter}\n`);
