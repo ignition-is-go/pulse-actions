@@ -116,3 +116,39 @@ test('absolute archive locations isolate checkout and Cargo-home caches', () => 
   assert.notEqual(config({RUNNER_OS: 'Windows', CACHE_SPARSE_INDEX_ENABLED: 'true', CACHE_SPARSE_INDEX_PATH: path.join(root, 'index-a')})['cargo-home-key'],
     config({RUNNER_OS: 'Windows', CACHE_SPARSE_INDEX_ENABLED: 'true', CACHE_SPARSE_INDEX_PATH: path.join(root, 'index-b')})['cargo-home-key']);
 });
+
+test('CLI registers the derived hostname before exporting it to child action headers', (t) => {
+  const fs = require('node:fs');
+  const { execFileSync } = require('node:child_process');
+  const temp = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'cache-mask-'));
+  t.after(() => fs.rmSync(temp, { recursive: true, force: true }));
+  const stub = path.join(temp, 'fixture.cjs');
+  fs.writeFileSync(stub, `
+    const fs = require('node:fs');
+    require('node:child_process').execFileSync = program => {
+      if (program === 'rustc') return 'rustc fixture';
+      if (program === 'git') return 'abc123';
+      throw new Error('Unexpected command');
+    };
+    const append = fs.appendFileSync;
+    fs.appendFileSync = (file, data) => {
+      append(file, data);
+      if (data.startsWith('endpoint<<')) fs.writeSync(1, 'exported endpoint\\n');
+    };
+  `);
+  const cliEnv = {
+    ...process.env, ...env, CACHE_ENDPOINT: 'https://TEST-STORE.example.invalid:9000',
+    CACHE_WORKSPACES: '. -> target', GITHUB_WORKSPACE: temp, GITHUB_OUTPUT: path.join(temp, 'outputs'),
+  };
+  const cli = require.resolve('../actions/cache-rust-s3/prepare.cjs');
+  const trace = execFileSync(process.execPath, ['--require', stub, cli], { env: cliEnv, encoding: 'utf8' });
+  const host = 'test-store.example.invalid';
+  assert.equal(trace, `::add-mask::${host}\nexported endpoint\n`);
+  const exported = Object.fromEntries(Array.from(fs.readFileSync(cliEnv.GITHUB_OUTPUT, 'utf8')
+    .matchAll(/^([\w-]+)<<([^\n]+)\n([\s\S]*?)\n\2$/gm), match => [match[1], match[3]]));
+  const expected = prepare(cliEnv, program => program === 'rustc' ? 'rustc fixture' : 'abc123');
+  assert.deepEqual(exported, expected);
+  const masks = [cliEnv.CACHE_ENDPOINT, trace.split('\n')[0].slice('::add-mask::'.length)];
+  const header = `endpoint: ${exported.endpoint}`;
+  assert.equal(masks.reduce((line, value) => line.replaceAll(value, '***'), header), 'endpoint: ***');
+});
